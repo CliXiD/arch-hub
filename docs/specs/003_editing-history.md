@@ -1,7 +1,7 @@
 # Spec 003: editing-history
 
 > Status: Draft · Implements: [BR-010], [BR-042], [NFR-003] · Decisions: [ADR-0016] (supersedes [ADR-0005]), [ADR-0007], [ADR-0014]
-> Repos: arch-api, arch-web · Last reviewed: 2026-11-08
+> Repos: arch-api, arch-web · Last reviewed: 2026-12-19
 
 ## Summary
 
@@ -29,8 +29,8 @@ any path, is written to the append-only change log, and anyone can read a node's
 
 ## Data
 
-- `change_log(id bigserial, at timestamptz, actor text, actor_name text, actor_kind user|service, source, entity node|edge|type|team|environment, entity_key text, action create|update|delete, before jsonb, after jsonb)`, indexed by `(entity, entity_key, at desc, id desc)`. Kept forever ([NFR-003], [ADR-0016]).
-- `entity_key` formats: node `<environment>/<id>`, edge `<uid>`, team `<id>`, environment `<id>`. `before`/`after` hold the entity's API JSON; `before` is null on create, `after` null on delete.
+- `change_log(id bigserial, at timestamptz, actor text, actor_name text, actor_kind user|service, source, entity node|edge|type|team|environment|change_request, entity_key text, action create|update|delete, before jsonb, after jsonb)`, indexed by `(entity, entity_key, at desc, id desc)`. Kept forever ([NFR-003], [ADR-0016]).
+- `entity_key` formats: node `<environment>/<id>`, edge `<uid>`, team `<id>`, environment `<id>`, change request `<id>` ([SPEC-change-management-12]). `before`/`after` hold the entity's API JSON; `before` is null on create, `after` null on delete.
 - A node's edge history uses two partial expression indexes `WHERE entity = 'edge'`: `((coalesce(after, before)->>'environment'), (coalesce(after, before)->>'from'), at desc, id desc)` and the same with `'to'`. An edge's environment, `from` and `to` never change, so `coalesce(after, before)` is stable.
 
 ## Non-functional

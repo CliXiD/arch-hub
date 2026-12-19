@@ -1,0 +1,75 @@
+{
+  "id": "010-impact-api-and-impact",
+  "issue": 24,
+  "title": "Impact API and impact view",
+  "issue_url": "https://github.com/CliXiD/arch-hub/issues/24",
+  "branch": "factory/010-impact-api-and-impact",
+  "stage": "merged",
+  "round": 1,
+  "intake": {
+    "decision": "ACCEPT",
+    "rescoped": false,
+    "risk": "high",
+    "surfaces": [
+      "ui",
+      "security"
+    ],
+    "repos": [
+      "arch-api",
+      "arch-web"
+    ]
+  },
+  "gate": "PASS",
+  "reviews": {
+    "code": "PASS",
+    "ux": "PASS",
+    "ui": "PASS",
+    "security": "PASS",
+    "db": "PASS",
+    "contract": "PASS"
+  },
+  "cost_usd": 0.0,
+  "started": "2026-12-19T13:56:32Z",
+  "ended": "2026-12-19T14:40:59Z",
+  "shipped": null,
+  "hub": "CliXiD/arch-hub",
+  "strategy": "trunk",
+  "reviewers": {
+    "code": "sonnet",
+    "ux": "sonnet",
+    "ui": "haiku",
+    "security": "opus",
+    "db": "sonnet",
+    "contract": "sonnet"
+  },
+  "repos": {
+    "arch-api": {
+      "remote": "CliXiD/arch-api",
+      "base": "main",
+      "target": "main",
+      "changed": true,
+      "head": "2a7a75d50e423b5d6600cc55ea5040ca7c5c360c",
+      "prs": {
+        "main": {
+          "pr": 11,
+          "url": "https://github.com/CliXiD/arch-api/pull/11",
+          "merged": true
+        }
+      }
+    },
+    "arch-web": {
+      "remote": "CliXiD/arch-web",
+      "base": "main",
+      "target": "main",
+      "changed": true,
+      "head": "229d2e90b293b304236c042400591053af55806d",
+      "prs": {
+        "main": {
+          "pr": 8,
+          "url": "https://github.com/CliXiD/arch-web/pull/8",
+          "merged": true
+        }
+      }
+    }
+  }
+}

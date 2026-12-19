@@ -1,6 +1,6 @@
 # Business Requirements — Architecture E2E
 
-> Status: Draft · Owner: khajonpot · Last reviewed: 2026-11-08
+> Status: Draft · Owner: khajonpot · Last reviewed: 2026-12-19
 > Sources: [S-001]; everything else decided in /hub-init on 2026-11-08 with khajonpot.
 
 ## 1. Background and problem
@@ -29,6 +29,7 @@ whole chain [S-001].
 - Cost data and cost analysis.
 - Auto-remediation or any change made to the real systems.
 - Replacing a CMDB.
+- In the first release: standard and emergency changes, CAB meetings and voting, notifications, and full ITSM (incident, problem, release management). Source: decided in /grill-issue on 2026-12-19.
 - Public or anonymous sharing of any part of the model.
 - Multi-tenant SaaS: one organisation per installation.
 
@@ -68,7 +69,14 @@ whole chain [S-001].
 
 - **BR-030** For a CR on a node, show the upstream chain (everything that depends on it, transitively) and the downstream chain (everything it depends on, transitively), as a highlighted subgraph and as a list grouped by owner team, filterable by environment — priority Must. [S-001]
 - **BR-031** Limit the impact analysis by depth and by edge type — priority Should. Source: decided in /hub-init on 2026-11-08.
-- **BR-032** Link an impact analysis to a CR ticket (for example Jira), and save or export the report (PDF/Markdown) — priority Could. Source: decided in /hub-init on 2026-11-08.
+- **BR-032** Link an impact analysis to a CR ticket (for example Jira), and save or export the report (PDF/Markdown) — priority Could. A CR raised in the tool ([BR-050]) holds its own impact snapshot; for analyses without one, the reference is free text. Source: decided in /hub-init on 2026-11-08; CR snapshot added in /grill-issue on 2026-12-19.
+
+### Change management
+
+- **BR-050** Change requests are raised, assessed and approved inside the tool (an in-app CAB): a CR names one environment, its target nodes, a planned window, and implementation and rollback plans, and freezes the impact of its targets when submitted — priority Must. Source: decided in /grill-issue on 2026-12-19.
+- **BR-051** A CR is approved by the CAB committee (realm role `cab`) and gets the opinion of the owner teams of the impacted (upstream) nodes; approvers can approve, approve with conditions, or reject; the CAB's decision is final — priority Must. Source: decided in /grill-issue on 2026-12-19.
+- **BR-052** Change management sits behind a provider interface, so an installation can hand CRs to an external ITSM tool (for example Jira or ServiceNow) instead of the in-app CAB — priority Could. Source: decided in /grill-issue on 2026-12-19.
+- **BR-053** Nodes can carry an optional `lifecycle` and `criticality` with fixed values, used by the impact and CR views — priority Should. Source: decided in /grill-issue on 2026-12-19.
 
 ### Access, admin and history
 
@@ -99,4 +107,5 @@ whole chain [S-001].
 
 - Which applications and teams count as "in scope" for [G-02], and who onboards the first ones? — khajonpot, before go-live.
 - ~~Stable node ids~~ — settled 2026-11-08: author-supplied slug, unique per environment ([SPEC-model-05]).
+- ~~Edges across environments~~ — settled 2026-12-19: not allowed by default; may be enabled later behind a setting ([SPEC-model-07]).
 - ~~Who edits cross-team edges~~ — settled 2026-11-08: the owner of the source node ([SPEC-identity-access-05]).

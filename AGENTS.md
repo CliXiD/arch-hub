@@ -110,7 +110,7 @@ prints "nothing to check" and passes; once code lands the full checks run. They 
 | arch-web (node 26, Vite) | `arch-web` | 5173 | — |
 
 - **Realm `arch`** (`dev/keycloak/arch-realm.json`, hub-owned until `arch-deploy` ships one;
-  `ARCH_REALM_FILE=<path>` overrides): users `viewer`, `editor` (team `platform`), `admin`, all
+  `ARCH_REALM_FILE=<path>` overrides): users `viewer`, `editor` (team `platform`), `admin`, `cab` (realm role `cab`), all
   password `password`; clients `arch-web` (public, PKCE, `http://localhost:5173/*`), `arch-api`
   (audience), `arch-cli` (device flow), `arch-ci-platform` (secret `dev-ci-secret`, teams
   `[platform]`). Issuer is always `http://localhost:8180/realms/arch`; containers fetch keys from
