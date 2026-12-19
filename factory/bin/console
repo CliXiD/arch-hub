@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# The factory console: a Claude Code session on this hub, left open with Remote Control, that
+# Claude Duet (or you, from claude.ai/code or the Claude app) sends factory requests to.
+#
+# Usage: factory/bin/console [--mode <permission mode>] [extra `claude remote-control` options]
+#
+# The session is named "<slug>-factory" (factory/hub.json), so Duet can be told exactly which
+# session is the factory. It runs in the hub's main checkout (--spawn same-dir): the factory's
+# state (factory/jobs/, .worktrees/, repos/) lives here, not in a copy. Permission mode defaults
+# to `auto` (FACTORY_CONSOLE_MODE or --mode to change it): Duet can't answer permission
+# prompts, so a prompt waits until you approve it in the Claude app. Keep the machine awake;
+# closing this terminal or restarting ends the link (`--continue` reattaches within ~4 hours).
+set -euo pipefail
+HUB="$(cd "$(dirname "$0")/../.." && pwd)"
+MODE="${FACTORY_CONSOLE_MODE:-auto}"
+if [ "${1:-}" = "--mode" ]; then MODE="$2"; shift 2; fi
+SLUG=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("slug") or "hub")' "$HUB/factory/hub.json" 2>/dev/null || echo hub)
+command -v claude >/dev/null || { echo "console: Claude Code (claude) is not installed" >&2; exit 1; }
+cd "$HUB"
+echo "console: Remote Control session \"$SLUG-factory\" in $HUB (permission mode $MODE)"
+echo "console: tell Claude Duet to send factory requests to \"$SLUG-factory\" (see factory/duet.md)"
+exec claude remote-control --name "$SLUG-factory" --spawn same-dir --permission-mode "$MODE" "$@"

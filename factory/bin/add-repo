@@ -58,6 +58,22 @@ def slug_from_url(url):
     return f"{m.group(1)}/{m.group(2)}" if m else None
 
 
+def github_url(slug):
+    """The remote URL for a GitHub repo in this hub's protocol (factory/hub.json git_protocol)."""
+    try:
+        proto = json.loads((HUB / "factory" / "hub.json").read_text()).get("git_protocol")
+    except (OSError, ValueError):
+        proto = None
+    return f"git@github.com:{slug}.git" if proto == "ssh" else f"https://github.com/{slug}.git"
+
+
+def hub_protocol():
+    try:
+        return json.loads((HUB / "factory" / "hub.json").read_text()).get("git_protocol")
+    except (OSError, ValueError):
+        return None
+
+
 def sanitize(name):
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "repo"
 
@@ -395,7 +411,10 @@ def create_repo(a):
         git("push", "-q", "-u", "origin", base, cwd=path)
         print(f"add-repo: pushed a first commit to {slug}@{base}")
     origin = git("remote", "get-url", "origin", cwd=path, check=False)
-    return path, origin if slug_from_url(origin or "") == slug else f"https://github.com/{slug}.git"
+    if hub_protocol() and slug_from_url(origin or "") == slug and origin != github_url(slug):
+        git("remote", "set-url", "origin", github_url(slug), cwd=path)   # gh clones with its own setting
+        origin = github_url(slug)
+    return path, origin if slug_from_url(origin or "") == slug else github_url(slug)
 
 
 def default_base(path):

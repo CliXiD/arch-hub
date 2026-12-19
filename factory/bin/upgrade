@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Upgrade this hub to the latest grill-me-factory template.
+#
+#   factory/bin/upgrade [--dry-run] [--pull] [--yes] [--allow-dirty] [--allow-running]
+#
+# Finds grill-factory: $GRILL_FACTORY_HOME/bin (a clone), else `grill-factory` on PATH (uv tool
+# install git+https://github.com/CliXiD/grill-me-factory), else the clone recorded in
+# factory/template.json. --pull gets the latest template first (grill-factory self-update).
+# Then runs `grill-factory upgrade <this hub>`; see its --help. Afterwards run /hub-upgrade.
+set -euo pipefail
+HUB="$(cd "$(dirname "$0")/../.." && pwd)"
+pick() {
+  if [ -n "${GRILL_FACTORY_HOME:-}" ]; then echo "$GRILL_FACTORY_HOME/bin/grill-factory"; return; fi
+  if command -v grill-factory >/dev/null 2>&1; then command -v grill-factory; return; fi
+  local rec
+  rec=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("installer") or "")' "$HUB/factory/template.json" 2>/dev/null || true)
+  echo "${rec:-/nonexistent}/bin/grill-factory"
+}
+GF="$(pick)"
+[ -x "$GF" ] || { echo "upgrade: grill-factory not found; install it: uv tool install git+https://github.com/CliXiD/grill-me-factory" >&2; exit 1; }
+args=()
+for a in "$@"; do
+  if [ "$a" = "--pull" ]; then "$GF" self-update; else args+=("$a"); fi
+done
+exec "$GF" upgrade "$HUB" ${args[@]+"${args[@]}"}

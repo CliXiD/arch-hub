@@ -22,14 +22,24 @@ Usage:
   job release status | cut <x.y.z> | drop <job>... | ship [--open-prs] [--tag]
                                  release strategy: cut an rc from the base, drop jobs into a new rc,
                                  ship the rc once it's merged into the base (then rebase what's left)
-  job feedback <job>             needs-human → build, with your feedback (stdin) as feedback-<k>.md
-  job reject <job>               a waiting job → rejected, with your reason (stdin)
+  job feedback <job> [--from-issue]
+                                 needs-human → build, with your feedback (stdin, or the `/feedback` comment
+                                 on the hub issue) as feedback-<k>.md
+  job reject <job> [--from-issue]
+                                 a waiting job → rejected, with your reason (stdin, or the `/reject` comment)
+  job inbox [--post]             everything waiting on a person, as one Markdown digest; --post keeps it in
+                                 the hub issue labeled factory:inbox and comments when it changes, so GitHub
+                                 notifies people (the factory console can't message Claude Duet first)
   job sync <job>                 refresh reviews, gate and cost from the job's files
   job summary [<job>...]         table of jobs: issue, stage, PRs, cost, time
   job archive <job> | --all      copy a finished job's record into docs/history/<job-id>/ (done
                                  automatically at merged and rejected); --all for every finished job
 
 <job> is a job id (004-add-export) or a hub issue number (12).
+
+Answering from GitHub (the web, the mobile app, or a reply to the notification email): on a needs-info issue any reply from the author or the operator resumes intake;
+on a needs-human issue a comment from them whose first line starts with `/feedback` or `/reject`
+does the same as `job feedback` / `job reject`. Other comments are discussion and change nothing.
 
 Branching (factory/repos.json → "branching"): every job branch starts from the repo's `base`
 (normally main). Where its PRs go depends on the strategy:
@@ -446,6 +456,27 @@ def replied_since_question(issue):
         elif last_factory and c["author"]["login"] in {issue["author"]["login"], operator()}:
             replied = True
     return replied
+
+
+ISSUE_COMMANDS = ("/feedback", "/reject")
+
+
+def issue_command(issue):
+    """The last `/feedback` or `/reject` comment from the author or the operator since the factory's
+    last comment, as (command, text), or None. Only a comment's first line can carry the command."""
+    trusted = {issue["author"]["login"], operator()}
+    found = None
+    for c in issue["comments"]:
+        body = c["body"] or ""
+        if body.startswith(MARKER):
+            found = None
+        elif c["author"]["login"] in trusted:
+            first, _, rest = body.strip().partition("\n")
+            for cmd in ISSUE_COMMANDS:
+                if first.strip().lower().startswith(cmd):
+                    text = (first.strip()[len(cmd):].strip() + "\n" + rest).strip()
+                    found = (cmd[1:], text, c["author"]["login"])
+    return found
 
 
 def blockers(body):
@@ -877,7 +908,11 @@ def cmd_queue():
             else:
                 other_rows.append(("wait", n, j["id"], j["stage"], "waiting for the author"))
         elif j["stage"] == "needs-human":
-            other_rows.append(("wait", n, j["id"], j["stage"], f"decide: merge {pr_list(j)}, or give feedback"))
+            cmd = issue_command(fetch_issue(n))
+            if cmd and cmd[1]:
+                other_rows.append(("resume", n, j["id"], j["stage"], f"{cmd[0]} on the issue: job {cmd[0]} {j['id']} --from-issue"))
+            else:
+                other_rows.append(("wait", n, j["id"], j["stage"], f"decide: merge {pr_list(j)}, or comment /feedback or /reject"))
         elif j["stage"] == "awaiting-merge":
             other_rows.append(("wait", n, j["id"], j["stage"], f"approved; a person merges {pr_list(j)}"))
         elif j["stage"] == "promoting":
@@ -1151,27 +1186,124 @@ def cmd_release(args):
     die("job release status | cut <x.y.z> | drop <job>... | ship [--open-prs] [--tag]")
 
 
-def cmd_feedback(job, text):
+def from_issue(job, want):
+    """The text of the `/<want>` comment on the job's hub issue, and who wrote it."""
+    cmd = issue_command(fetch_issue(job["issue"]))
+    if not cmd or cmd[0] != want or not cmd[1]:
+        die(f"#{job['issue']} has no /{want} comment with text since the factory's last comment")
+    return cmd[1], cmd[2]
+
+
+def cmd_feedback(job, text, issue=False):
     if job["stage"] != "needs-human":
         die(f"{job['id']} is in {job['stage']}, not needs-human")
+    who, where = operator(), ""
+    if issue:
+        text, who = from_issue(job, "feedback")
+        where = f" (a /feedback comment on #{job['issue']})"
     if not text.strip():
         die("no feedback on stdin")
     d = job_dir(job["id"])
     k = len(list(d.glob("feedback-*.md"))) + 1
-    (d / f"feedback-{k}.md").write_text(f"# Feedback {k}\n\nFrom @{operator()} after the job escalated.\n\n{text.strip()}\n")
+    (d / f"feedback-{k}.md").write_text(
+        f"# Feedback {k}\n\nFrom @{who} after the job escalated{where}.\n\n{text.strip()}\n")
     save(advance(sync(job), "build"))
     print(f"{job['id']}: feedback-{k}.md, round {job['round']}")
 
 
-def cmd_reject(job, text):
+def cmd_reject(job, text, issue=False):
     if job["stage"] not in WAITING - {"in-release"}:
         die(f"{job['id']} is in {job['stage']}; only a waiting job can be rejected (drop it from the release first)")
+    who = operator()
+    if issue:
+        text, who = from_issue(job, "reject")
     if not text.strip():
         die("no reason on stdin")
     (job_dir(job["id"]) / "rejection.md").write_text(
-        f"REJECTED\n\nBy @{operator()} while the job was {job['stage']}.\n\n{text.strip()}\n")
+        f"REJECTED\n\nBy @{who} while the job was {job['stage']}.\n\n{text.strip()}\n")
     save(advance(sync(job), "rejected"))
     print(f"{job['id']}: rejected")
+
+
+# ---- Inbox: everything waiting on a person, in one place --------------------
+
+INBOX_TITLE = "Factory inbox"
+
+
+def inbox_text():
+    """The digest. The first line after the title says when; the rest changes only when the work does."""
+    jobs = [j for j in all_jobs() if j["stage"] in WAITING]
+    by = {}
+    for j in sorted(jobs, key=lambda j: j["issue"]):
+        by.setdefault(j["stage"], []).append(j)
+    out, count = [], 0
+
+    def part(title, items):
+        nonlocal count
+        if items:
+            out.extend(["", f"## {title}", ""] + items)
+            count += sum(1 for i in items if i.startswith(("### ", "- ")))
+
+    items = []
+    for j in by.get("needs-info", []):
+        q = section(job_dir(j["id"]) / "intake.md", "Questions") if (job_dir(j["id"]) / "intake.md").exists() else None
+        items += [f"### #{j['issue']} {j['title']} ({j['id']})", "", q or "(see the factory's comment on the issue)", "",
+                  f"Answer: reply on #{j['issue']}. Any reply from its author or the operator resumes the job.", ""]
+    part("Questions from intake (needs-info)", items)
+    items = []
+    for j in by.get("needs-human", []):
+        dec = job_dir(j["id"]) / "decision.md"
+        ask = (section(dec, "For the human") or section(dec, "Why")) if dec.exists() else None
+        items += [f"### #{j['issue']} {j['title']} ({j['id']})", "", ask or "(see the factory's comment on the issue)", "",
+                  f"PRs: {pr_list(j)}", "",
+                  f"Answer on #{j['issue']}: a comment starting `/feedback <what to change>` or `/reject <why>`, "
+                  "or merge the PRs in order.", ""]
+    part("Decisions (needs-human)", items)
+    part("Merges (awaiting-merge)", [f"- #{j['issue']} {j['title']}: merge {pr_list(j)} in this order"
+                                     for j in by.get("awaiting-merge", [])])
+    part("Promotions and releases", [f"- #{j['issue']} {j['title']}: {j['stage']} ({pr_list(j)})"
+                                     for st in ("promoting", "in-release", "dropped") for j in by.get(st, [])])
+    if LABELS.get("grilling"):
+        grills = gh_json("issue", "list", "--label", LABELS["grilling"], "--state", "open", "--json", "number,title")
+        part("Requirements being grilled (answer the latest round on the issue)",
+             [f"- #{g['number']} {g['title']}" for g in sorted(grills, key=lambda g: g["number"])])
+    learn = []
+    pending = subprocess.run([str(BIN / "learn"), "pending"], capture_output=True, text=True)
+    n = len([l for l in pending.stdout.splitlines() if l.strip()]) if pending.returncode == 0 else 0
+    if n:
+        learn.append(f"- {n} finished job(s) not learned from yet: run `/factory retro`")
+    if LABELS.get("learn"):
+        prs = gh_json("pr", "list", "--label", LABELS["learn"], "--state", "open", "--json", "number,title,url")
+        learn += [f"- Review and merge #{pr['number']} {pr['title']} {pr['url']}" for pr in prs]
+    part("Learning", learn)
+    head = [f"# {INBOX_TITLE}", "", "Updated <when>.",
+            f"{count} item(s) wait on a person." if count else "Nothing waits on a person."]
+    if count:
+        head.append("Answer on each issue, on GitHub or by replying to its notification email.")
+    return "\n".join(head + out).rstrip() + "\n"
+
+
+def cmd_inbox(post):
+    text = inbox_text()
+    stamped = text.replace("Updated <when>.", f"Updated {now()}.")
+    if not post:
+        print(stamped, end="")
+        return
+    label = LABELS.get("inbox")
+    require(label, "config.json labels has no inbox label")
+    found = gh_json("issue", "list", "--label", label, "--state", "open", "--json", "number,body")
+    if not found:
+        url = gh("issue", "create", "--title", INBOX_TITLE, "--label", label, "--body", stamped).strip()
+        print(f"inbox: created {url}")
+        return
+    n, body = found[0]["number"], found[0].get("body") or ""
+    unstamp = lambda t: re.sub(r"^Updated .*\.$", "Updated <when>.", t, count=1, flags=re.M).strip()
+    if unstamp(body) == text.strip():
+        print(f"inbox: #{n} unchanged")
+        return
+    gh("issue", "edit", str(n), "--body", stamped)
+    comment_issue(n, stamped.split("\n", 2)[2])   # a comment, so watchers get a notification
+    print(f"inbox: #{n} updated")
 
 
 def elapsed(job):
@@ -1185,6 +1317,8 @@ def elapsed(job):
 
 HISTORY = HUB / "docs" / "history"
 ARCHIVED = ["issue.md", "intake.md", "spec.md", "research.md", "build.md", "decision.md", "rejection.md"]
+# Also kept: earlier intakes (intake-<k>.md: the questions asked and answered), every feedback, and
+# the checks and reviews of every round. The rounds that failed are what the retro agent learns from.
 
 
 def last_round_with_checks(job):
@@ -1201,7 +1335,8 @@ def archive(job):
     it survives a move away from GitHub. The current truth stays in docs/brd.md, specs and ADRs."""
     d, out = job_dir(job["id"]), HISTORY / job["id"]
     out.mkdir(parents=True, exist_ok=True)
-    for name in ARCHIVED + sorted(p.name for p in d.glob("feedback-*.md")):
+    extra = sorted(p.name for p in d.glob("feedback-*.md")) + sorted(p.name for p in d.glob("intake-*.md"))
+    for name in ARCHIVED + extra:
         if (d / name).exists():
             (out / name).write_text((d / name).read_text())
     n = last_round_with_checks(job)
@@ -1210,6 +1345,14 @@ def archive(job):
         final.mkdir(exist_ok=True)
         for f in [round_dir(job, n) / "checks.md", *sorted(round_dir(job, n).glob("review-*.md"))]:
             (final / f.name).write_text(f.read_text())
+        for k in range(1, n):
+            files = [f for f in [round_dir(job, k) / "checks.md", *sorted(round_dir(job, k).glob("review-*.md"))]
+                     if f.exists()]
+            if files:
+                earlier = out / "rounds" / f"round-{k}"
+                earlier.mkdir(parents=True, exist_ok=True)
+                for f in files:
+                    (earlier / f.name).write_text(f.read_text())
     repos = {}
     for e in ordered(job):
         head = None
@@ -1315,10 +1458,14 @@ def main(argv):
                 sys.exit(1)
         elif cmd == "release":
             cmd_release(args)
-        elif cmd == "feedback" and len(args) == 1:
-            cmd_feedback(resolve(args[0]), sys.stdin.read())
-        elif cmd == "reject" and len(args) == 1:
-            cmd_reject(resolve(args[0]), sys.stdin.read())
+        elif cmd == "feedback" and args and args[1:] in ([], ["--from-issue"]):
+            issue = args[1:] == ["--from-issue"]
+            cmd_feedback(resolve(args[0]), "" if issue else sys.stdin.read(), issue)
+        elif cmd == "reject" and args and args[1:] in ([], ["--from-issue"]):
+            issue = args[1:] == ["--from-issue"]
+            cmd_reject(resolve(args[0]), "" if issue else sys.stdin.read(), issue)
+        elif cmd == "inbox" and args in ([], ["--post"]):
+            cmd_inbox(args == ["--post"])
         elif cmd == "sync" and len(args) == 1:
             job = sync(resolve(args[0]))
             save(job)

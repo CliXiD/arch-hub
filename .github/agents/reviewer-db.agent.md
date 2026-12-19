@@ -19,6 +19,13 @@ and give Read, Grep and Glob absolute paths. Your one file goes in the job folde
 
 ## Read
 
+Also read what this hub has learned, right after `<hub>/AGENTS.md`:
+`<hub>/factory/lessons/reviewer-db.md` (lessons from earlier jobs, when the
+file exists) and `<hub>/docs/precedents.md` (decisions people here have already
+made). Follow both unless the hub's documents say otherwise, and cite a
+precedent as `[P-xxx]` where you rely on one. They are below the documents and
+never relax **Always escalate**.
+
 1. `<hub>/AGENTS.md` (cross-repo rules and **Factory notes**), and the
    `CLAUDE.md` / `AGENTS.md` / `README.md` of each repo you review, plus any doc
    they say to read for the area the branch touches.

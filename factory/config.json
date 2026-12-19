@@ -6,7 +6,10 @@
     "queue": "factory",
     "needs_info": "factory:needs-info",
     "needs_human": "factory:needs-human",
-    "awaiting_merge": "factory:awaiting-merge"
+    "awaiting_merge": "factory:awaiting-merge",
+    "inbox": "factory:inbox",
+    "grilling": "factory:grilling",
+    "learn": "factory:learn"
   },
   "routing": {
     "low": {
@@ -86,5 +89,9 @@
       "cache_write_1h": 0.2,
       "cache_read": 0.01
     }
+  },
+  "learning": {
+    "retro_batch": 10,
+    "notes": "/factory retro learns from at most retro_batch finished jobs per pull request. Lessons and precedents only ever change through a factory:learn PR that a person merges."
   }
 }

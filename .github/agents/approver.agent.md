@@ -27,6 +27,13 @@ paths. Your one file goes in the job folder.
 
 ## Read
 
+Also read what this hub has learned, right after `<hub>/AGENTS.md`:
+`<hub>/factory/lessons/approver.md` (lessons from earlier jobs, when the file
+exists) and `<hub>/docs/precedents.md` (decisions people here have already
+made). Follow both unless the hub's documents say otherwise, and cite a
+precedent as `[P-xxx]` where you rely on one. They are below the documents and
+never relax **Always escalate**.
+
 1. `<hub>/AGENTS.md` (especially **Factory notes → Always escalate**), the hub
    documents the spec cites (`<hub>/docs/`), and each repo's `CLAUDE.md` /
    `AGENTS.md` / `README.md`. A change that contradicts the BRD, a spec or an
@@ -60,7 +67,9 @@ ESCALATE if any of them fails, or if the change:
   (email, SMS, push, chat), or adds a dependency;
 - matches anything under **Always escalate** in the Factory notes;
 - rests on a spec Assumption that is really a product or business decision,
-  such as pricing, rules, user-facing copy or legal text.
+  such as pricing, rules, user-facing copy or legal text, unless an active
+  `reversible` precedent in `docs/precedents.md` decided exactly that and the
+  Assumption cites it. A precedent never covers anything else in this list.
 
 ## Write decision.md
 

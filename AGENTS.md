@@ -126,7 +126,7 @@ prints "nothing to check" and passes; once code lands the full checks run. They 
 
 ## Factory notes
 
-Read by every factory agent (intake, spec writer, builder, reviewers, approver) and by
+Read by every factory agent (intake, spec writer, builder, reviewers, approver, retro) and by
 /grill-issue. Keep each list short and specific to this project.
 
 - **Domain:** Architecture E2E — an internal, self-hosted tool where engineers and architects
@@ -154,6 +154,49 @@ Read by every factory agent (intake, spec writer, builder, reviewers, approver) 
   stay compatible with existing team files; which environments; empty/loading/error states;
   still within [NFR-005] at 2,000 nodes / 10,000 edges; could it store or log a secret;
   does a canvas feature have a list alternative ([NFR-006]).
+- **Decision tiers:** which questions agents may settle themselves. Add project-specific
+  categories to either list.
+  - *One-way (always ask a person):* schema and data changes, money, auth and permissions
+    (roles, `teams` claim), personal data, legal or contractual text, public API contracts
+    (`api/openapi.yaml` shapes, error codes, arch CLI flags and exit codes), YAML schema
+    changes that existing team files would feel, impact-traversal semantics
+    ([SPEC-impact-analysis-01]), anything that deletes model data (`--prune`), what the
+    change_log records, secret-detection patterns, anything under Always escalate.
+  - *Reversible (take the recommended answer, record it as an Assumption, show it in the PR):*
+    internal naming (Go packages, files, components), UI layout details within the design
+    system (canvas styling, list column order, default sorts), defaults behind a feature flag,
+    test structure, wording of non-legal copy (empty/loading/error states) that an active
+    precedent already covers.
+- **Team preferences (learned):** None yet. The `retro` agent proposes these from finished jobs
+  (`/factory retro`); they change only through a `factory:learn` pull request.
+
+## How the factory learns
+
+Every finished job is recorded in `docs/history/<job-id>/`. `/factory retro` runs the
+`retro` agent over the jobs not learned from yet and opens one `factory:learn` pull request
+with what they taught: precedents in `docs/precedents.md` (decisions people made, reused
+instead of asking again), lessons in `factory/lessons/<agent>.md` (mistakes not to repeat)
+and Factory notes above. Agents read them after this file. Nothing changes until a person
+merges that pull request, and learning never loosens Always escalate, High risk or
+Sensitive data. `factory/bin/learn stats` shows what the history says.
+
+## Working with the factory away from the terminal (Claude Duet)
+
+`factory/bin/console` opens this hub as the **factory console**: a Claude Code session with
+Remote Control, named `architecture-e2e-factory`, left running on the factory machine. Claude
+Duet relays the user's requests to it as messages starting with `factory:` (`factory: run`,
+`factory: status`, `factory: answer #12 ...`, `factory: grill ...`) and brings its last reply
+back; the factory skill handles them. A session can't message Duet first, so news the
+factory starts (a job done, a new question) goes through GitHub. `factory/duet.md` has the
+setup and the rules to give Duet.
+
+- **Inbox:** `factory/bin/job inbox --post` keeps one issue labeled `factory:inbox` with
+  everything waiting on a person, and comments when it changes (that comment is the email).
+- **Answers:** any reply from the author or operator on a `factory:needs-info` issue resumes
+  intake; on a `factory:needs-human` issue, a comment whose first line starts `/feedback ...` or
+  `/reject ...` does what `job feedback` / `job reject` do. The next `/factory run` acts on it.
+- **Async grilling:** `/grill-issue --async` posts each round on an issue labeled
+  `factory:grilling`; answer it there, then `/grill-issue #<n>` continues.
 
 ## Designing a requirement (/grill-issue)
 
@@ -195,6 +238,8 @@ Label a hub issue `factory` and run `/factory run`. Watch it with `factory/bin/s
 /hub-onboard     check scripts that pass on every base branch; repos.json; AGENTS.md
 /hub-dev-stack   dev/compose.yaml and dev/env/<key>.env
 /docs-sync       re-read sources, update the documents that cite what changed
+factory/bin/upgrade [--dry-run|--pull]                      bring the hub to the latest grill-me-factory template
+/hub-upgrade     finish an upgrade: merge AGENTS.md/README.md, resolve <file>.upgrade-new conflicts
 factory/bin/add-repo <url> | --create <owner/name> --yes    bring in or create a repo
 ```
 
@@ -202,15 +247,16 @@ factory/bin/add-repo <url> | --create <owner/name> --yes    bring in or create a
 
 ```
 AGENTS.md                 this file (CLAUDE.md imports it: @AGENTS.md)
-docs/                     brd.md, specs/, adr/, sources/, history/ (+ README.md, _templates/)
+docs/                     brd.md, specs/, adr/, sources/, precedents.md, history/ (+ README.md, _templates/)
 architecture-e2e.code-workspace     open this in VS Code (multi-root: hub + every repo)
 factory/bin/copilot-sync  mirrors .claude/ for Copilot → .github/skills/, .github/agents/
-.claude/skills/           hub-init, hub-onboard, hub-dev-stack, docs-sync, grill-issue, grilling, grill-me, factory
-.claude/agents/           researcher, intake, spec-writer, builder, reviewers, approver
+.claude/skills/           hub-init, hub-onboard, hub-dev-stack, hub-upgrade, docs-sync, grill-issue, grilling, grill-me, factory
+.claude/agents/           researcher, intake, spec-writer, builder, reviewers, approver, retro
 .github/ISSUE_TEMPLATE/   factory-requirement.md
 .github/skills/, agents/  Copilot mirrors of .claude/ (generated, don't edit)
 dev/                      compose.yaml, env/<key>.env, bin/stack, bin/apply-env
-factory/                  hub.json, config.json, repos.json, checks/, bin/, onboarding/, dashboard.html, history.html, jobs/
+factory/                  hub.json, config.json, repos.json, checks/, bin/ (console, job, learn, ...), lessons/, onboarding/, duet.md,
+                          dashboard.html, history.html, jobs/
 repos/                    the repos (gitignored)
 .worktrees/<job>/<key>/   per-requirement worktrees (gitignored)
 ```

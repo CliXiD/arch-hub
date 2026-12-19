@@ -122,7 +122,10 @@ Replace every TODO in `AGENTS.md` (keep the generated `hub:repos` block):
 - **Factory notes**: grill the user for these in one or two rounds; recommend
   answers from what you found in the code:
   domain, language, high-risk areas, sensitive data, always-escalate list,
-  conventions (commit style, test style, generators), grill checklist.
+  conventions (commit style, test style, generators), grill checklist, and
+  decision tiers (start from the defaults; ask which categories this team wants
+  always asked, and which it is happy for agents to default). Leave **Team
+  preferences (learned)** as it is: `/factory retro` fills it.
 
 ## 5. Finish
 

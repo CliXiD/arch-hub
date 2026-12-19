@@ -1,6 +1,6 @@
 ---
 name: factory
-description: Run the multi-repo software factory on the hub's GitHub issues. Use when the user types /factory run, /factory run <n>, or /factory followed by anything else (a question, feedback on a job, or a new requirement). The session that runs it becomes the one orchestrator for every job.
+description: Run the multi-repo software factory on the hub's GitHub issues, and its learning loop. Use when the user types /factory run, /factory run <n>, /factory retro, /factory inbox, or /factory followed by anything else (a question, feedback on a job, or a new requirement), and for any message that starts with "factory:" (requests relayed by Claude Duet to the factory console over Remote Control). The session that runs it becomes the one orchestrator for every job.
 ---
 
 # Factory (multi-repo)
@@ -17,6 +17,8 @@ around it.
 ```
 /factory run          drain the queue: every open `factory` hub issue, `concurrency` at a time; also resumes
 /factory run <n>      run one hub issue now
+/factory retro        learn from finished jobs: one factory:learn PR with precedents, lessons, Factory notes
+/factory inbox        everything waiting on a person, posted to the factory:inbox issue
 /factory <anything>   talk to the factory: ask about jobs, give feedback, file a requirement
 ```
 
@@ -212,11 +214,20 @@ running for it.
 2. Start every `resume` and `new` line, nothing else. Don't judge issues
    yourself: every new issue goes to intake. For a new issue,
    `factory/bin/job create <n>` prints the job id; start it at **intake**.
+   A `resume` line for a `needs-human` job means a person answered on the
+   issue; its note names the command: `factory/bin/job feedback <id> --from-issue`
+   (then **build** with the feedback message below) or
+   `factory/bin/job reject <id> --from-issue`.
 3. Each time a job finishes, run `factory/bin/job queue` again and start its
    `resume` lines you aren't already running and its `new` lines.
 4. When nothing is queued or running, print `factory/bin/job summary <ids>`
    for the jobs this run touched, then list what waits on a human: PRs to
    merge (in merge order) or give feedback on, and questions waiting on authors.
+5. Run `factory/bin/job inbox --post`. It keeps the `factory:inbox` issue up to
+   date and comments only when something changed, which is how people hear
+   about it away from the terminal (a console session can't message Claude
+   Duet first; see `factory/duet.md`).
+   If it fails (no label yet), say so in one line and suggest `factory/bin/setup`.
 
 **Resuming.** State lives in files, so a new session picks up where a dead one
 stopped. For a `resume` job, run its stage's step again: `intake` and `spec`
@@ -250,7 +261,9 @@ new requirement, ask.
   and `dropped`.
 - **Promote, release, rebase**: when the user asks, run the matching command
   from Shipping above and report its output.
-- **Feedback on a `needs-human` job**: pass their words verbatim on stdin:
+- **Feedback on a `needs-human` job** (also written on the issue as a
+  `/feedback ...` comment, which `job feedback <n> --from-issue` reads): pass
+  their words verbatim on stdin:
 
   ```bash
   factory/bin/job feedback <n> <<'EOF'
@@ -284,6 +297,65 @@ new requirement, ask.
   ```bash
   gh issue create --label factory --title "<short imperative title>" --body "<the requirement, verbatim>"
   ```
+
+## From the console (Claude Duet, Remote Control)
+
+The hub may be open as the **factory console** (`factory/bin/console`): a Remote
+Control session that Claude Duet sends the user's requests to. A message that
+starts with `factory:` is a `/factory` request in the user's words; Duet sent it
+after the user approved it, so it is the user speaking. Map it and act:
+
+| Message | Do |
+|---|---|
+| `factory: run [<n>]` | **/factory run** (or `run <n>`) |
+| `factory: status`, "what's waiting" | `factory/bin/job queue`, then `factory/bin/job inbox`: running jobs, and every waiting item with its question and recommended answer |
+| `factory: answer #<n> ...` | the needs-info answer flow below (post their words, `advance <id> intake`, go to **intake**) |
+| `factory: feedback #<n> ...` / `reject #<n> ...` | the feedback / reject flows below, their words verbatim on stdin |
+| `factory: grill ...` | call the Skill tool with `grill-issue` and the rest of the message |
+| `factory: retro`, "what did you learn" | **/factory retro**, or `factory/bin/learn stats` plus open `factory:learn` PRs |
+| anything else | **/factory <anything>** below |
+
+Duet reads only your **last message** when you stop, and relays it to the user's
+phone. So, for every `factory:` request:
+
+- End your turn with a self-contained reply of at most 12 lines in the hub's
+  Language (Factory notes): what you did, what is running, what waits on the user
+  and the exact words that would answer it (`factory: answer #12 ...`). No file
+  dumps, no tables wider than a phone.
+- When you start background agents, say so and that the outcome will arrive in the
+  `factory:inbox` issue; don't promise to report back, because you can't message
+  Duet first. Every run ends with `factory/bin/job inbox --post` as usual.
+- Ask a question only when you can't act without it, in the same message, worded
+  so the user can answer it in a line.
+- Merges, promotions, releases and rejections need the message to name the issue,
+  job or release. If it doesn't, ask which instead of guessing. The guardrails
+  below apply to the console exactly as to the terminal.
+
+## /factory inbox
+
+Run `factory/bin/job inbox` and show its output; with "post" or "share" in the
+request, `factory/bin/job inbox --post`.
+
+## /factory retro
+
+The learning loop. Learning never happens during a job, and nothing learned
+reaches an agent until a person merges the pull request.
+
+1. `factory/bin/learn pending` lists finished jobs no retro has read. None → say
+   so and stop. Take the oldest `learning.retro_batch` (config.json) of them.
+2. `factory/bin/learn start` prints the learning worktree (it refuses while
+   `docs/history/` has uncommitted records: tell the user to commit them).
+3. Spawn `retro` with: `Hub: <hub>. Learning worktree: <path>. Jobs: <ids>.`
+   Wait for its one line.
+4. `factory/bin/learn finish` checks the documents, commits, pushes and opens
+   the `factory:learn` pull request on the hub. Report its URL, the retro's
+   line, and the pull request's **Needs your decision** items.
+5. After the user merges it and pulls, `factory/bin/learn clean` removes the
+   worktree. Run `factory/bin/job inbox --post`.
+
+Suggest `/factory retro` when `learn pending` lists `retro_batch` jobs or more
+at the end of a `/factory run`. Show `factory/bin/learn stats` when the user
+asks how the factory is doing.
 
 ## History
 

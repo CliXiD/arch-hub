@@ -40,7 +40,10 @@ labels = json.load(open(sys.argv[1] + "/factory/config.json"))["labels"]
 meta = {"queue": ("0E8A16", "Run by the software factory"),
         "needs_info": ("FBCA04", "Factory is waiting for the author"),
         "needs_human": ("D93F0B", "Factory needs a human decision"),
-        "awaiting_merge": ("1D76DB", "Approved by the factory; waiting for a person to merge")}
+        "awaiting_merge": ("1D76DB", "Approved by the factory; waiting for a person to merge"),
+        "inbox": ("5319E7", "The factory's digest of everything waiting on a person"),
+        "grilling": ("C5DEF5", "A requirement being grilled asynchronously; answer the latest round"),
+        "learn": ("0052CC", "What the factory learned from finished jobs; review and merge")}
 for key, name in labels.items():
     color, desc = meta.get(key, ("BFDADC", "Software factory"))
     print(f"{name}|{color}|{desc}")

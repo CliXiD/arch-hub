@@ -8,7 +8,7 @@ Usage:
   docs record <S-id> <file>               store <file> as the source's snapshot; prints new | changed | unchanged
                                           (a changed snapshot keeps the previous one as S-xxx.prev.md)
   docs diff <S-id>                        unified diff between the previous and current snapshot
-  docs cites <id>                         every place (docs/history too) in docs/, AGENTS.md and CLAUDE.md that cites <id> ([S-001], [BR-004], ...)
+  docs cites <id>                         every place (docs/history too) in docs/, AGENTS.md and CLAUDE.md that cites <id> ([S-001], [BR-004], [P-012], ...)
   docs adr-new "<title>"                  copy the ADR template to the next number; prints the path
   docs spec-new "<area>" [--at NNN]       copy the spec template to docs/specs/NNN_<area>.md (next number, or NNN)
   docs specs                              the specs in reading order: number, area, status, title
@@ -20,7 +20,8 @@ Kinds: prompt (text the user gave), url, confluence, jira, wiki, gdrive, file, r
 `check` errors: a citation to an id that is defined nowhere, an id defined twice, a source
 without a snapshot, a snapshot edited by hand (hash mismatch), an ADR without a Status line or
 out of sequence, a spec not named NNN_<area>.md or sharing its number with another, a
-SPEC-<area>-xx id defined outside docs/specs/NNN_<area>.md. Warnings: sources nothing cites, sources older than docs.stale_days in
+SPEC-<area>-xx id defined outside docs/specs/NNN_<area>.md, a P-xxx precedent defined outside
+docs/precedents.md. Warnings: sources nothing cites, sources older than docs.stale_days in
 factory/config.json (prompt and file sources never go stale), BRD items without a citation,
 gaps in the spec numbers, docs/specs/README.md out of date (run docs index).
 """
@@ -40,9 +41,9 @@ SOURCES = DOCS / "sources"
 REGISTRY = SOURCES / "sources.json"
 KINDS = {"prompt", "url", "confluence", "jira", "wiki", "gdrive", "file", "repo", "meeting", "other"}
 NEVER_STALE = {"prompt", "file", "meeting"}
-CITE = re.compile(r"\[((?:S-\d{3,})|(?:BR|NFR|G)-\d{2,}|(?:ADR-\d{4})|(?:SPEC-[a-z0-9-]+-\d{2,}))\]")
+CITE = re.compile(r"\[((?:S-\d{3,})|(?:BR|NFR|G)-\d{2,}|(?:P-\d{3,})|(?:ADR-\d{4})|(?:SPEC-[a-z0-9-]+-\d{2,}))\]")
 SPEC_FILE = re.compile(r"^(\d{3})_([a-z0-9][a-z0-9-]*)\.md$")
-DEFINE = re.compile(r"^\s*(?:[-*]\s+|#{1,6}\s+)\*\*((?:BR|NFR|G)-\d{2,}|SPEC-[a-z0-9-]+-\d{2,})\*\*", re.M)
+DEFINE = re.compile(r"^\s*(?:[-*]\s+|#{1,6}\s+)\*\*((?:BR|NFR|G)-\d{2,}|P-\d{3,}|SPEC-[a-z0-9-]+-\d{2,})\*\*", re.M)
 
 
 def die(msg):
@@ -104,6 +105,9 @@ def doc_files(history=False):
     for name in ("AGENTS.md", "CLAUDE.md"):
         if (HUB / name).exists():
             files.append(HUB / name)
+    lessons = HUB / "factory" / "lessons"
+    if lessons.exists():   # learned rules cite precedents and documents; keep those citations valid
+        files += [p for p in lessons.glob("*.md") if p.name != "README.md"]
     return sorted(files)
 
 
@@ -319,6 +323,8 @@ def cmd_check():
         for m in DEFINE.finditer(text):
             if m.group(1) in defined:
                 errors.append(f"{m.group(1)} is defined twice: {defined[m.group(1)]} and {rel}")
+            if m.group(1).startswith("P-") and rel != "docs/precedents.md":
+                errors.append(f"{rel}: defines {m.group(1)}; precedents are defined only in docs/precedents.md")
             defined[m.group(1)] = rel
         for m in CITE.finditer(text):
             cited.setdefault(m.group(1), set()).add(rel)

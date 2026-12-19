@@ -30,6 +30,13 @@ only file you write in the hub. Never edit anything else in the hub or under
 
 ## Read first
 
+Also read what this hub has learned, right after `<hub>/AGENTS.md`:
+`<hub>/factory/lessons/builder.md` (lessons from earlier jobs, when the file
+exists) and `<hub>/docs/precedents.md` (decisions people here have already
+made). Follow both unless the hub's documents say otherwise, and cite a
+precedent as `[P-xxx]` where you rely on one. They are below the documents and
+never relax **Always escalate**.
+
 1. `<hub>/AGENTS.md` (system map, cross-repo rules, Local services, Factory
    notes), then each worktree's `CLAUDE.md` / `AGENTS.md` / `README.md`. Follow
    them; a repo's own rules win inside that repo.

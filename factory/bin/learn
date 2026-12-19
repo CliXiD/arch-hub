@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""The factory's learning loop: what finished jobs teach, kept in a pull request a person merges.
+
+Usage:
+  learn pending              finished jobs in docs/history/ that no retro has learned from yet
+  learn start                a hub worktree on branch factory/learn-<date> for the retro agent to write
+                             in (reuses the open one); prints its path
+  learn finish [<path>]      docs check, commit, push and open a hub PR labeled factory:learn; prints its URL
+  learn clean                remove learn worktrees whose retros are now in the hub's main checkout
+  learn stats [--json]       what the history says: outcomes, rounds and cost by risk, questions asked,
+                             escalations, how often each reviewer asked for changes
+
+The retro agent reads docs/history/ in the main checkout and writes only inside the worktree:
+docs/history/<job-id>/retro.md for each job it learned from, plus its proposals in
+docs/precedents.md, factory/lessons/<agent>.md and AGENTS.md's Factory notes. Its summary for the
+pull request goes next to the worktree, in .worktrees/learn-<date>.summary.md. Nothing it learns
+reaches an agent until a person merges that pull request.
+"""
+
+import json
+import re
+import subprocess
+import sys
+from datetime import date
+from pathlib import Path
+
+HUB = Path(__file__).resolve().parents[2]
+HISTORY = HUB / "docs" / "history"
+TREES = HUB / ".worktrees"
+CONFIG = json.loads((HUB / "factory" / "config.json").read_text())
+LABEL = CONFIG["labels"].get("learn", "factory:learn")
+
+
+def die(msg):
+    print(f"learn: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def run(cmd, cwd=HUB, check=True):
+    res = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    if check and res.returncode != 0:
+        die(f"`{' '.join(cmd)}` failed: {(res.stderr or res.stdout).strip()}")
+    return res
+
+
+def trees():
+    return sorted(p for p in TREES.glob("learn-*") if p.is_dir() and (p / ".git").exists())
+
+
+def finished():
+    return sorted(p.parent.name for p in HISTORY.glob("*/job.json"))
+
+
+def learned(job_id):
+    return any((root / "docs" / "history" / job_id / "retro.md").exists() for root in [HUB, *trees()])
+
+
+def cmd_pending():
+    for job_id in finished():
+        if not learned(job_id):
+            print(job_id)
+
+
+def cmd_start():
+    open_trees = trees()
+    if open_trees:
+        print(open_trees[-1])
+        return
+    dirty = run(["git", "status", "--porcelain", "--", "docs/history"]).stdout.strip()
+    if dirty:
+        die("docs/history has uncommitted job records; commit them first, so the learning branch has them")
+    name, k = f"learn-{date.today().isoformat()}", 1
+    while (TREES / name).exists() or run(["git", "rev-parse", "--verify", "--quiet", f"factory/{name}"],
+                                         check=False).returncode == 0:
+        k += 1
+        name = f"learn-{date.today().isoformat()}-{k}"
+    TREES.mkdir(exist_ok=True)
+    run(["git", "worktree", "add", "-q", "-b", f"factory/{name}", str(TREES / name), "HEAD"])
+    print(TREES / name)
+
+
+def cmd_finish(path=None):
+    open_trees = trees()
+    wt = Path(path).resolve() if path else (open_trees[-1] if open_trees else None)
+    if not wt or wt not in open_trees:
+        die("no learn worktree: run learn start first")
+    check = run([str(wt / "factory" / "bin" / "docs"), "check"], cwd=wt, check=False)
+    if check.returncode != 0:
+        die(f"docs check fails in {wt}; fix it before opening the PR:\n{check.stdout.strip()}")
+    run(["git", "add", "-A"], cwd=wt)
+    if not run(["git", "status", "--porcelain"], cwd=wt).stdout.strip():
+        die(f"nothing was learned in {wt}; remove it with: git worktree remove {wt}")
+    branch = run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=wt).stdout.strip()
+    run(["git", "commit", "-q", "-m", f"Factory learning: {wt.name.removeprefix('learn-')}"], cwd=wt)
+    run(["git", "push", "-q", "-u", "origin", branch], cwd=wt)
+    summary = wt.parent / f"{wt.name}.summary.md"
+    body = summary.read_text() if summary.exists() else "What the factory learned from finished jobs."
+    body += ("\n\n---\nMerging this changes how the factory's agents work in this hub: precedents they reuse "
+             "instead of asking, lessons per agent, and Factory notes. Every change cites the jobs it came from. "
+             "Changes that make an agent looser are listed under **Needs your decision**; remove any you don't want.")
+    base = run(["git", "rev-parse", "--abbrev-ref", "HEAD"]).stdout.strip()
+    url = run(["gh", "pr", "create", "--base", base, "--head", branch, "--title",
+               f"Factory learning: {wt.name.removeprefix('learn-')}", "--body", body, "--label", LABEL]).stdout.strip()
+    print(url)
+
+
+def cmd_clean():
+    for wt in trees():
+        retros = [p.parent.name for p in (wt / "docs" / "history").glob("*/retro.md")]
+        if retros and all((HISTORY / j / "retro.md").exists() for j in retros):
+            run(["git", "worktree", "remove", "--force", str(wt)])
+            print(f"removed {wt}")
+
+
+def first_line(path):
+    return path.read_text().split("\n", 1)[0].strip() if path.exists() else None
+
+
+def cmd_stats(as_json=False):
+    jobs = []
+    for d in sorted(p.parent for p in HISTORY.glob("*/job.json")):
+        r = json.loads((d / "job.json").read_text())
+        reviews = {}
+        for f in list(d.glob("rounds/*/review-*.md")) + list(d.glob("final-round/review-*.md")):
+            v = first_line(f)
+            name = f.stem.removeprefix("review-")
+            reviews.setdefault(name, []).append(v == "VERDICT: CHANGES")
+        jobs.append({
+            "id": r["id"], "stage": r.get("stage"), "risk": (r.get("intake") or {}).get("risk") or "-",
+            "rounds": r.get("round") or 0, "cost": r.get("cost_usd") or 0.0,
+            "questions": len(list(d.glob("intake-*.md"))), "feedback": len(list(d.glob("feedback-*.md"))),
+            "escalated": first_line(d / "decision.md") == "ESCALATE", "reviews": reviews,
+            "learned": (d / "retro.md").exists(),
+        })
+    precedents = HUB / "docs" / "precedents.md"
+    active = 0
+    if precedents.exists():
+        for block in re.split(r"^- \*\*P-\d{3,}\*\*", precedents.read_text(), flags=re.M)[1:]:
+            active += 0 if re.search(r"Status:\s*retired", block.split("\n- **", 1)[0]) else 1
+    lessons = {p.stem: sum(1 for l in p.read_text().splitlines() if l.startswith("- "))
+               for p in sorted((HUB / "factory" / "lessons").glob("*.md")) if p.name != "README.md"}
+    stats = {"jobs": len(jobs), "precedents": active, "lessons": lessons, "by_outcome": {}, "by_risk": {},
+             "reviewers": {}, "jobs_with_questions": sum(1 for j in jobs if j["questions"]),
+             "escalated": sum(1 for j in jobs if j["escalated"]),
+             "escalated_then_merged_without_feedback": sum(1 for j in jobs if j["escalated"] and j["stage"] == "merged"
+                                                           and not j["feedback"]),
+             "not_learned": sum(1 for j in jobs if not j["learned"])}
+    for j in jobs:
+        stats["by_outcome"][j["stage"]] = stats["by_outcome"].get(j["stage"], 0) + 1
+        b = stats["by_risk"].setdefault(j["risk"], {"jobs": 0, "rounds": 0, "cost": 0.0})
+        b["jobs"] += 1
+        b["rounds"] += j["rounds"]
+        b["cost"] += j["cost"]
+        for name, verdicts in j["reviews"].items():
+            rv = stats["reviewers"].setdefault(name, {"reviews": 0, "changes": 0})
+            rv["reviews"] += len(verdicts)
+            rv["changes"] += sum(verdicts)
+    if as_json:
+        print(json.dumps(stats, indent=2))
+        return
+    print(f"{stats['jobs']} finished job(s): " + (", ".join(f"{v} {k}" for k, v in sorted(stats['by_outcome'].items())) or "none"))
+    for risk, b in sorted(stats["by_risk"].items()):
+        print(f"  risk {risk}: {b['jobs']} job(s), {b['rounds'] / b['jobs']:.1f} rounds and ${b['cost'] / b['jobs']:.2f} per job")
+    print(f"questions: {stats['jobs_with_questions']} job(s) went to needs-info at least once")
+    print(f"escalations: {stats['escalated']}; merged with no feedback after escalating: "
+          f"{stats['escalated_then_merged_without_feedback']} (candidates for a looser rule)")
+    for name, rv in sorted(stats["reviewers"].items()):
+        print(f"  reviewer {name}: {rv['changes']}/{rv['reviews']} reviews asked for changes")
+    print(f"precedents: {active} active; lessons: " + (", ".join(f"{k} {v}" for k, v in lessons.items()) or "none"))
+    print(f"not learned from yet: {stats['not_learned']}" + (" (run /factory retro)" if stats["not_learned"] else ""))
+
+
+def main(argv):
+    if not argv or argv[0] in {"-h", "--help"}:
+        print(__doc__.strip())
+    elif argv == ["pending"]:
+        cmd_pending()
+    elif argv == ["start"]:
+        cmd_start()
+    elif argv[0] == "finish" and len(argv) <= 2:
+        cmd_finish(argv[1] if len(argv) == 2 else None)
+    elif argv == ["clean"]:
+        cmd_clean()
+    elif argv[0] == "stats" and argv[1:] in ([], ["--json"]):
+        cmd_stats(argv[1:] == ["--json"])
+    else:
+        die(f"bad arguments: {' '.join(argv)}\n\n{__doc__.strip()}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])
