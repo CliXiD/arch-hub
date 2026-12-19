@@ -1,7 +1,7 @@
 # Spec 007: impact-analysis
 
-> Status: Draft · Implements: [BR-030], [BR-031], [BR-032], [NFR-005] · Decisions: [ADR-0004], [ADR-0007]
-> Repos: arch-api, arch-web · Last reviewed: 2026-11-08
+> Status: Draft · Implements: [BR-030], [BR-031], [BR-032], [BR-053], [NFR-005] · Decisions: [ADR-0004], [ADR-0007]
+> Repos: arch-api, arch-web · Last reviewed: 2026-12-19
 
 ## Summary
 
@@ -17,6 +17,7 @@ affect, and who owns it [S-001].
 - **SPEC-impact-analysis-05** A maximum depth (1–10 or unlimited, default unlimited) and edge-type checkboxes limit the traversal. (Should.) [BR-031]
 - **SPEC-impact-analysis-06** The analysis can be given a CR reference (free text or a Jira key), and exported as Markdown or PDF, including the CR reference, the date, the analyst, the filters and the team-grouped lists. A Markdown export is enough for the MVP; PDF comes from the browser's print styles. (Could.) [BR-032]
 - **SPEC-impact-analysis-07** An analysis with no upstream nodes says "Nothing depends on <name> in <env>". [BR-030]
+- **SPEC-impact-analysis-08** Each node in the result carries its `lifecycle` and `criticality` ([SPEC-model-11]), `null` when not set, and the view shows a criticality badge ("Not set" when null). Nodes with `lifecycle: retired` are drawn dimmed with a "Retired" label; the traversal doesn't change. (Hub issue #25.) [BR-053]
 
 ## Interfaces
 
@@ -25,7 +26,7 @@ affect, and who owns it [S-001].
 
 ## Data
 
-- None owned. Saved analyses are not in the MVP.
+- None owned. Saved analyses are not in the MVP; a change request's frozen impact snapshot is owned by spec 010 ([SPEC-change-management-04]).
 
 ## Non-functional
 

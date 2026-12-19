@@ -1,7 +1,7 @@
 # Spec 002: model
 
-> Status: Draft · Implements: [BR-001], [BR-002], [BR-003], [BR-004], [NFR-002] · Decisions: [ADR-0004], [ADR-0005]
-> Repos: arch-api · Last reviewed: 2026-11-08
+> Status: Draft · Implements: [BR-001], [BR-002], [BR-003], [BR-004], [BR-053], [NFR-002] · Decisions: [ADR-0004], [ADR-0005]
+> Repos: arch-api · Last reviewed: 2026-12-19
 
 ## Summary
 
@@ -21,6 +21,7 @@ instances, each in one environment. Every later spec reads and writes this model
 - **SPEC-model-08** Every node and edge has a `source` (`ui`, `api`, `yaml`, `discovery` or `import`) recording the path that last wrote it: `ui` for a user's write through the API, `api` for a service account's (hub issue #18). [BR-004]
 - **SPEC-model-09** Deleting a node also deletes its edges in the same transaction, and both are recorded in the history ([ADR-0005]). Deleting a team or type that is still in use fails with `409` (`type: /problems/in-use`), and the problem gives a count of the dependents. [BR-001] [BR-003]
 - **SPEC-model-10** No attribute may hold a secret. Any attribute whose name matches `(?i)(password|passwd|secret|api[_-]?key|private[_-]?key|credential)` anywhere, or has a word that ends in `token` (words are runs of letters, also split at camelCase and acronym boundaries: `access_token`, `apiToken`, `accesstoken` are rejected; `tokens_per_minute`, `max_tokens`, `tokenizer` are accepted), or any string value that looks like a credential (a URL with userinfo `user:pass@`, whatever characters the password holds, so `https://host:8443/a@b` is also rejected; a PEM block, an AWS access key `AKIA…`), is rejected with `422` (`type: /problems/secret-detected`). The problem names only the field path (for example `attributes.db_password`); the value is never echoed in the response or written to a log. [NFR-002] [NFR-001]
+- **SPEC-model-11** Two attribute names are well known wherever a type declares them: `lifecycle` (`planned`, `active`, `deprecated`, `retired`) and `criticality` (`critical`, `high`, `medium`, `low`). Both are optional. Every built-in node type of kind `application` and `infrastructure` declares both; other types can add them through the admin API. A type that declares either name with another shape or other values is rejected with `422` at `body.attributes_schema.properties.<name>`. A missing value means "Not set", never a level. Impact and CR views read them ([SPEC-impact-analysis-08], [SPEC-change-management-05]). (Hub issue #25.) [BR-053]
 
 ## Interfaces
 
@@ -54,4 +55,4 @@ All under `/api/v1`, JSON, RFC 9457 errors, permissions per [SPEC-identity-acces
 
 ## Open questions
 
-- Should cross-environment edges (for example a dev app calling a shared prod on-prem API) be allowed later? Out of scope for the MVP. — khajonpot
+- None. Settled 2026-12-19: cross-environment edges (for example a dev app calling a shared prod on-prem API) stay disallowed by default ([SPEC-model-07]); they may be enabled later behind a setting, as an additive change.

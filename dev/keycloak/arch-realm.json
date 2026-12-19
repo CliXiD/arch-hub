@@ -33,6 +33,10 @@
         }
       },
       {
+        "name": "cab",
+        "description": "Change Advisory Board member, decides change requests [SPEC-change-management-08]"
+      },
+      {
         "name": "default-roles-arch",
         "description": "Every user is a viewer",
         "composite": true,
@@ -245,6 +249,26 @@
       ],
       "realmRoles": [
         "admin",
+        "default-roles-arch"
+      ],
+      "credentials": [
+        {
+          "type": "password",
+          "value": "password",
+          "temporary": false
+        }
+      ]
+    },
+    {
+      "username": "cab",
+      "email": "cab@local",
+      "emailVerified": true,
+      "enabled": true,
+      "firstName": "Cab",
+      "lastName": "Local",
+      "groups": [],
+      "realmRoles": [
+        "cab",
         "default-roles-arch"
       ],
       "credentials": [
